@@ -84,4 +84,18 @@ bool IsFullscreenOnMonitor(const Rect& window, const Rect& monitor, bool windowI
            window.right >= monitor.right && window.bottom >= monitor.bottom;
 }
 
+bool Overlaps(const Rect& a, const Rect& b) {
+    return std::max(a.left, b.left) < std::min(a.right, b.right) &&
+           std::max(a.top, b.top) < std::min(a.bottom, b.bottom);
+}
+
+bool FullscreenInFront(const std::vector<StackWindow>& topDown, const Rect& monitor) {
+    for (const StackWindow& w : topDown) {
+        if (w.shell || !Overlaps(w.rect, monitor)) continue;
+        if (IsFullscreenOnMonitor(w.rect, monitor, false, w.maximizedWithCaption)) return true;
+        if (!w.topmost) return false;  // an ordinary app is in front of anything below it
+    }
+    return false;
+}
+
 }  // namespace nsm

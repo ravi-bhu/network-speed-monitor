@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 namespace nsm {
 
 enum class Edge { Bottom, Top, Left, Right };
@@ -37,5 +39,23 @@ bool IsTaskbarShown(const Rect& taskbar, const Rect& monitor, Edge edge);
 // maximizedWindow: a maximized window with a title bar. With an auto-hidden taskbar it covers
 // the whole monitor, but it is an ordinary app, not a fullscreen game or video.
 bool IsFullscreenOnMonitor(const Rect& window, const Rect& monitor, bool windowIsShell, bool maximizedWindow = false);
+// True if the two rects share some area; touching edges don't count.
+bool Overlaps(const Rect& a, const Rect& b);
+
+// A top-level window as FullscreenInFront sees it. The caller lists only windows a person can see
+// and use: visible, not minimized or cloaked, and not click-through, no-activate or tool windows
+// (overlays drawn over everything, like a GPU driver's, are not apps).
+struct StackWindow {
+    Rect rect;
+    bool topmost = false;
+    bool shell = false;                 // the desktop, a taskbar or a shell flyout
+    bool maximizedWithCaption = false;  // as in IsFullscreenOnMonitor
+};
+// Whether a fullscreen app is in front on `monitor`, given the windows in z-order, top first. The
+// foreground window alone isn't enough: a game started from a launcher is often drawn on top of
+// everything but not activated until it is clicked. Walking down, windows on other monitors, the
+// shell and always-on-top windows that don't cover the monitor are passed over; the first
+// fullscreen window, or the first ordinary window on the monitor, decides.
+bool FullscreenInFront(const std::vector<StackWindow>& topDown, const Rect& monitor);
 
 }  // namespace nsm

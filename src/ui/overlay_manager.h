@@ -88,10 +88,11 @@ private:
     bool TrayChanged() const;
     void Place();
     void EvaluateShell();
+    void EvaluateForeground();  // the flyout, and the foreground fullscreen app (kept per monitor)
     void Render();
     void RenderBar(Bar& bar);
     void RaiseShown(bool onlyIfCovered);
-    bool Gated(const Bar& bar) const;  // hidden by auto-hide, a fullscreen app or a flyout
+    bool Gated(const Bar& bar) const;  // hidden by auto-hide, a fullscreen app or a flyout over it
     bool AnyShown() const;
     void CreateTooltip(Bar& bar);
     void ApplyTooltipTheme(const Bar& bar) const;
@@ -122,8 +123,10 @@ private:
     HWINEVENTHOOK locationHook_ = nullptr;
     HWINEVENTHOOK foregroundHook_ = nullptr;
 
-    bool flyoutOpen_ = false;
+    bool flyoutOpen_ = false;    // a shell flyout is the foreground window and on screen
+    Rect flyout_;                // its rect: overlays it overlaps hide, the rest stay
     std::vector<std::pair<HMONITOR, HWND>> fullscreen_;  // monitor -> the fullscreen window in front there
+    std::vector<HMONITOR> stackedFullscreen_;  // monitors with a fullscreen window on top, foreground or not
     bool wasShown_ = false;
     bool probeDue_ = false;
     unsigned ticksSinceProbe_ = 0;
@@ -135,7 +138,8 @@ private:
 
 // Pure rules behind the manager (exposed for tests).
 bool IsShellWindowClass(std::wstring_view cls);  // desktop and taskbars: never a fullscreen app
-bool IsShellFlyoutClass(std::wstring_view cls);  // Start, search, Task View, tray overflow: hide while in front
+// Start, search, Task View, tray overflow: an overlay they overlap hides while one is in front.
+bool IsShellFlyoutClass(std::wstring_view cls);
 // Whether a probed taskbar gets an overlay. The primary needs its real tray: without
 // TrayNotifyWnd the fallback would put the overlay over the tray icons and clock.
 bool WantsOverlay(bool primary, bool trayFound, bool allTaskbars);
