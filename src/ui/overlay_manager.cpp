@@ -85,6 +85,26 @@ bool StillFullscreen(HWND hwnd, HMONITOR monitor) {
            IsFullscreenOnMonitor(WindowRect(hwnd), MonitorRect(monitor), false, IsMaximizedWithCaption(hwnd));
 }
 
+// The top-level windows a person can see and use, in z-order from the top (see StackWindow).
+std::vector<StackWindow> WindowStack() {
+    std::vector<StackWindow> stack;
+    int guard = 0;
+    for (HWND h = GetTopWindow(nullptr); h && guard < 10000; h = GetWindow(h, GW_HWNDNEXT), ++guard) {
+        if (!IsWindowVisible(h) || IsIconic(h)) continue;
+        const LONG_PTR ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        // Click-through, no-activate and tool windows are overlays and palettes, ours included
+        // (a GPU driver's overlay covers the whole screen), never a fullscreen game or video.
+        if (ex & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)) continue;
+        const Rect rect = WindowRect(h);
+        if (rect.Empty() || IsCloaked(h)) continue;
+        // Flyouts are handled as the foreground window (EvaluateForeground), not as apps.
+        const std::wstring cls = ClassOf(h);
+        const bool shell = IsShellWindowClass(cls) || IsShellFlyoutClass(cls);
+        stack.push_back({rect, (ex & WS_EX_TOPMOST) != 0, shell, IsMaximizedWithCaption(h)});
+    }
+    return stack;
+}
+
 // True if `upper` is above `lower` in the z-order.
 bool IsAbove(HWND upper, HWND lower) {
     int guard = 0;
@@ -482,12 +502,33 @@ void OverlayManager::Place() {
 
 void OverlayManager::EvaluateShell() {
     std::erase_if(fullscreen_, [](const auto& e) { return !StillFullscreen(e.second, e.first); });
+    EvaluateForeground();
+    // The foreground window can miss a fullscreen app: a game started from a launcher is often
+    // drawn on top without being activated until it is clicked. Look at the z-order too.
+    stackedFullscreen_.clear();
+    if (bars_.empty()) return;
+    const std::vector<StackWindow> stack = WindowStack();
+    for (const auto& bar : bars_) {
+        const HMONITOR monitor = bar->info.monitor;
+        if (std::find(stackedFullscreen_.begin(), stackedFullscreen_.end(), monitor) != stackedFullscreen_.end())
+            continue;
+        if (FullscreenInFront(stack, MonitorRect(monitor))) stackedFullscreen_.push_back(monitor);
+    }
+}
+
+void OverlayManager::EvaluateForeground() {
     flyoutOpen_ = false;
+    flyout_ = {};
     HWND fg = GetForegroundWindow();
     if (!fg) return;  // e.g. mid-switch or a secure desktop: keep what we know
     const std::wstring cls = ClassOf(fg);
     if (IsShellFlyoutClass(cls)) {
-        flyoutOpen_ = true;
+        // A flyout that has closed (hidden or cloaked) can stay the foreground window until
+        // something else is activated: only one on screen counts, or the overlay stays hidden.
+        if (IsWindowVisible(fg) && !IsCloaked(fg)) {
+            flyoutOpen_ = true;
+            flyout_ = WindowRect(fg);
+        }
         return;
     }
     HMONITOR monitor = MonitorFromWindow(fg, MONITOR_DEFAULTTONULL);
@@ -499,9 +540,13 @@ void OverlayManager::EvaluateShell() {
 
 bool OverlayManager::Gated(const Bar& bar) const {
     const TaskbarGeometry& g = bar.info.geom;
-    if (flyoutOpen_ || !IsTaskbarShown(g.taskbar, g.monitor, g.edge)) return true;
-    return std::any_of(fullscreen_.begin(), fullscreen_.end(),
-                       [&](const auto& e) { return e.first == bar.info.monitor; });
+    if (!IsTaskbarShown(g.taskbar, g.monitor, g.edge)) return true;
+    // Only a flyout drawn over the overlay hides it: the tray overflow opens beside the taskbar,
+    // and hiding the readout for it looked like the readout vanishing.
+    if (flyoutOpen_ && Overlaps(flyout_, bar.placement.rect)) return true;
+    const HMONITOR monitor = bar.info.monitor;
+    return std::any_of(fullscreen_.begin(), fullscreen_.end(), [&](const auto& e) { return e.first == monitor; }) ||
+           std::find(stackedFullscreen_.begin(), stackedFullscreen_.end(), monitor) != stackedFullscreen_.end();
 }
 
 void OverlayManager::Render() {

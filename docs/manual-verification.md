@@ -93,7 +93,7 @@ Already checked automatically on Windows 10 22H2 (build 19045, 125% scaling, dar
 - [ ] **Two monitors, fullscreen on one** (`--all-taskbars`): only the readout on that monitor hides.
 - [ ] **Fullscreen video:** F11 on a YouTube page, then YouTube's own fullscreen button. The readout hides within about 1 s and returns afterwards.
 - [ ] **Fullscreen game,** or another exclusive-fullscreen DirectX app: the readout hides and returns afterwards.
-- [ ] **Shell flyouts:** the readout is never drawn over any of these: Start, search, Action Center, Task View (Win+Tab), Alt+Tab, the tray overflow (^), the clock/calendar, volume and network flyouts. If one does get covered, record its window class (e.g. with Spy++).
+- [ ] **Shell flyouts:** the readout is never drawn over any of these: Start, search, Action Center, Task View (Win+Tab), Alt+Tab, the tray overflow (^), the clock/calendar, volume and network flyouts. It only hides for one that overlaps it; next to the tray overflow it stays visible. If one does get covered, record its window class (e.g. with Spy++).
 - [ ] **Z-order:** click an empty part of the taskbar, then a task button, then the desktop. The readout stays in front of the taskbar each time (it's re-raised when the foreground changes, and the 1 s tick catches the rest).
 - [ ] **30 real windows,** with "Combine taskbar buttons" set to Never and then Always. The task list scrolls rather than running under the readout. Exit the demo cleanly; the task list gets its full width back.
 - [ ] **Forced kill** (`taskkill /f /im NetworkSpeedMonitor.exe`): the task list stays short (a known limitation). Record what restores it (opening a window, resizing the taskbar, restarting Explorer). Since PR #51, starting the demo again and exiting it cleanly also restores it (#9).
@@ -259,3 +259,13 @@ Run `--demo` as in Task 5.
 - [ ] **Settings keeps the report's place:** with the report open, open Settings…, then move and resize the report. Change Units in Settings and press OK: the units change. Restart the app; the report opens at the new position and size. Repeat with the report maximized; after OK and a restart it opens maximized. (#22, #20)
 - [ ] **Dark check boxes:** in dark mode the unchecked boxes have a visible grey outline, and the check boxes and radio buttons otherwise look as before. (#22, #26)
 - [ ] **Rejected source URL (optional, build only):** configure with a URL that isn't a plain http(s) address, for example in PowerShell `cmake -S . -B build-bad '-DNSM_SOURCE_URL=https://example.com/a"b'`. The configure step stops with an error. (#22)
+
+## Tray overflow and fullscreen games
+
+Run these on Windows 10, and again on Windows 11 when a machine is available.
+
+- [ ] **Tray overflow stays visible:** click the ^ arrow next to the tray icons. The overflow opens and the readout stays where it is. Close the overflow with Esc, by clicking ^ again and by clicking the desktop; the readout is there each time.
+- [ ] **Game started from a launcher:** start a fullscreen game from Steam (or another launcher) and don't click into it. The readout hides within about 1 s, without a click. Alt+Tab out (the game minimizes or another window comes in front): the readout is back within about 1 s.
+- [ ] **Window in front of a borderless game:** with a borderless-fullscreen game or an F11 browser window on the monitor, bring an ordinary window (Notepad) in front of it: the readout comes back. Click the game again: it hides.
+- [ ] **No false hides:** with an NVIDIA or AMD overlay running (or Xbox Game Bar opened and closed), an always-on-top window such as a picture-in-picture video, and a maximized window with auto-hide on, the readout stays visible on the desktop.
+- [ ] **Idle CPU:** with the readout shown for 60 s, CPU stays near the earlier 0.01 to 0.03% (the 1 s tick now also walks the window list).

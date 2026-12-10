@@ -181,3 +181,44 @@ TEST_CASE("IsTaskbarShown: exactly half visible counts as shown (#4)") {
     CHECK(IsTaskbarShown({1889, 0, 1951, 1080}, monitor, Edge::Right));
     CHECK(!IsTaskbarShown({1890, 0, 1952, 1080}, monitor, Edge::Right));
 }
+
+TEST_CASE("Overlaps: only a shared area counts, not a shared edge") {
+    const Rect overlay{1500, 1044, 1650, 1076};  // in a bottom taskbar
+    CHECK(!Overlaps({1600, 900, 1760, 1040}, overlay));  // Win10 tray overflow, just above the taskbar
+    CHECK(!Overlaps({1600, 900, 1760, 1044}, overlay));  // touching the overlay's top edge
+    CHECK(Overlaps({1600, 900, 1760, 1045}, overlay));
+    CHECK(Overlaps({0, 0, 1920, 1080}, overlay));        // Task View over the whole monitor
+    CHECK(!Overlaps({}, overlay));
+}
+
+TEST_CASE("FullscreenInFront: a game drawn on top counts even before it is clicked") {
+    const Rect monitor{0, 0, 1920, 1080};
+    const StackWindow game{{0, 0, 1920, 1080}};
+    const StackWindow launcher{{400, 200, 1400, 900}};
+    const StackWindow taskbar{{0, 1040, 1920, 1080}, true, true};
+    const StackWindow desktop{{0, 0, 1920, 1080}, false, true};
+    // The launcher keeps the foreground, but the game is above it.
+    CHECK(FullscreenInFront({taskbar, game, launcher, desktop}, monitor));
+    // An ordinary window in front of the game, e.g. after Alt+Tab to a chat window: shown.
+    CHECK(!FullscreenInFront({taskbar, launcher, game, desktop}, monitor));
+    CHECK(!FullscreenInFront({taskbar, desktop}, monitor));
+    CHECK(!FullscreenInFront({}, monitor));
+}
+
+TEST_CASE("FullscreenInFront: always-on-top windows and other monitors are passed over") {
+    const Rect monitor{0, 0, 1920, 1080};
+    const StackWindow game{{0, 0, 1920, 1080}};
+    const StackWindow widget{{1700, 20, 1900, 120}, true};          // a small always-on-top window
+    const StackWindow otherMonitor{{2000, 100, 2600, 700}};         // in front, but on the monitor to the right
+    const StackWindow topmostGame{{0, 0, 1920, 1080}, true};
+    CHECK(FullscreenInFront({widget, otherMonitor, game}, monitor));
+    CHECK(FullscreenInFront({topmostGame, otherMonitor}, monitor));
+    CHECK(!FullscreenInFront({game}, {1920, 0, 3840, 1080}));       // the game's own monitor only
+}
+
+TEST_CASE("FullscreenInFront: a maximized app over an auto-hidden taskbar is no game (#31)") {
+    const Rect monitor{0, 0, 1920, 1080};
+    const StackWindow maximized{{-8, -8, 1928, 1088}, false, false, true};
+    const StackWindow game{{0, 0, 1920, 1080}};
+    CHECK(!FullscreenInFront({maximized, game}, monitor));
+}
